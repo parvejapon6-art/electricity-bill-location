@@ -7,6 +7,7 @@
 <title>বিদ্যুৎ বিল লোকেশন</title>
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin:0; font-family: system-ui, "Noto Sans Bengali", sans-serif; background:#f2f5fa; color:#16202e; }
@@ -14,7 +15,17 @@
   header h1 { font-size:19px; margin:0; flex:1; }
   #syncStatus { font-size:12px; background:rgba(255,255,255,.22); padding:4px 9px; border-radius:99px; white-space:nowrap; }
   .iconBtn { background:rgba(255,255,255,.18); color:#fff; border:0; border-radius:10px; font-size:18px; padding:7px 11px; cursor:pointer; }
+  .mapWrap { position:relative; }
   #map { height:52vh; min-height:300px; width:100%; z-index:1; }
+  body.mapBig #map { height:86vh; }
+  #mapSizeBtn { position:absolute; right:10px; bottom:26px; z-index:1000; background:#fff; border:2px solid #c9d6ea; border-radius:11px; padding:9px 12px; font-size:15px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+  .placeRow { display:flex; gap:8px; padding:11px 12px 0; }
+  #placeSearch { flex:1; padding:13px; font-size:16px; border:2px solid #c9d6ea; border-radius:13px; font-family:inherit; background:#fff; min-width:0; }
+  #placeBtn { border:0; border-radius:13px; padding:13px 16px; font-size:16px; font-weight:800; background:#0b57d0; color:#fff; cursor:pointer; font-family:inherit; }
+  #placeResults { padding:8px 12px 0; display:flex; flex-direction:column; gap:7px; }
+  .placeItem { text-align:left; background:#fff; border:2px solid #c9d6ea; border-radius:11px; padding:11px 13px; font-size:15px; cursor:pointer; font-family:inherit; }
+  .mapHint { padding:8px 14px 0; color:#526173; font-size:13px; }
+  .clusterPin { background:#0b57d0; color:#fff; font-weight:800; border-radius:50%; text-align:center; line-height:42px; width:42px; height:42px; border:3px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.4); font-size:15px; }
   #pickBanner { display:none; background:#b26a00; color:#fff; text-align:center; padding:10px; font-weight:700; font-size:16px; }
   .toolbar { display:grid; grid-template-columns:1fr 1fr; gap:9px; padding:11px 12px 4px; }
   .bigBtn { border:0; border-radius:13px; padding:15px 8px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
@@ -72,7 +83,16 @@
 </header>
 
 <div id="pickBanner">👆 এখন ম্যাপে বাড়ির জায়গায় চাপ দিন</div>
-<div id="map"></div>
+<div class="mapWrap">
+  <div id="map"></div>
+  <button id="mapSizeBtn">⛶ বড় ম্যাপ</button>
+</div>
+<div class="placeRow">
+  <input id="placeSearch" type="search" placeholder="🏘️ গ্রাম / এলাকার নাম লিখে ম্যাপে যান">
+  <button id="placeBtn">যান</button>
+</div>
+<div id="placeResults"></div>
+<div class="mapHint">💡 ম্যাপে বাড়ির জায়গায় লম্বা চাপ দিলেও সরাসরি বাড়ি যোগ করা যাবে। উপরের ডানদিকের স্তর বাটনে স্যাটেলাইট / রাস্তার ম্যাপ বদলানো যায়।</div>
 
 <div class="toolbar">
   <button class="bigBtn primary" id="myLocBtn">📍 আমার অবস্থান</button>
@@ -146,6 +166,7 @@
 <div id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -231,16 +252,61 @@ function saveLocal() {
 }
 
 /* ===== ম্যাপ ===== */
-var map = L.map("map").setView([23.685, 90.3563], 7);
+var map = L.map("map", { maxZoom: 20 }).setView([23.685, 90.3563], 7);
 var streetLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, attribution: "© OpenStreetMap"
+  maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap"
 });
 var satelliteLayer = L.tileLayer(
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-  { maxZoom: 19, attribution: "Esri" }
+  { maxZoom: 20, maxNativeZoom: 19, attribution: "Esri" }
 );
-streetLayer.addTo(map);
-L.control.layers({ "রাস্তার ম্যাপ": streetLayer, "স্যাটেলাইট ছবি": satelliteLayer }).addTo(map);
+var labelsLayer = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom: 20, maxNativeZoom: 19, attribution: "Esri" }
+);
+var satelliteOnlyLayer = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom: 20, maxNativeZoom: 19, attribution: "Esri" }
+);
+var hybridLayer = L.layerGroup([satelliteLayer, labelsLayer]);
+hybridLayer.addTo(map);
+L.control.layers({
+  "🛰️ স্যাটেলাইট + জায়গার নাম": hybridLayer,
+  "🗺️ রাস্তার ম্যাপ": streetLayer,
+  "📷 শুধু স্যাটেলাইট ছবি": satelliteOnlyLayer
+}).addTo(map);
+L.control.scale({ imperial: false }).addTo(map);
+var clusterGroup = (typeof L.markerClusterGroup === "function")
+  ? L.markerClusterGroup({
+      maxClusterRadius: 55, spiderfyOnMaxZoom: true, showCoverageOnHover: false,
+      iconCreateFunction: function (cluster) {
+        return L.divIcon({
+          className: "",
+          html: '<div class="clusterPin">' + toBnDigits(cluster.getChildCount()) + "</div>",
+          iconSize: [42, 42]
+        });
+      }
+    })
+  : L.layerGroup();
+map.addLayer(clusterGroup);
+var nearestLine = null;
+function drawNearestLine() {
+  if (nearestLine) { map.removeLayer(nearestLine); nearestLine = null; }
+  if (!myLatLng) return;
+  var pending = customers.filter(function (c) {
+    return !isDelivered(c) && typeof c.lat === "number";
+  });
+  if (!pending.length) return;
+  pending.sort(function (a, b) {
+    return distanceMeters(myLatLng, a) - distanceMeters(myLatLng, b);
+  });
+  var n = pending[0];
+  nearestLine = L.polyline([[myLatLng.lat, myLatLng.lng], [n.lat, n.lng]], {
+    color: "#12805c", weight: 4, dashArray: "8 8", opacity: 0.9
+  }).addTo(map);
+  nearestLine.bindPopup("সবচেয়ে কাছের বাকি বাড়ি: " + esc(n.code) + " — " + esc(n.name) +
+    "<br>" + fmtDistance(distanceMeters(myLatLng, n)));
+}
 
 var myMarker = null, myCircle = null;
 function showMyLocation(latlng, accuracy, center) {
@@ -254,6 +320,7 @@ function showMyLocation(latlng, accuracy, center) {
     myCircle = L.circle(latlng, { radius: accuracy, color: "#0b57d0", weight: 1, fillOpacity: 0.08 }).addTo(map);
   }
   if (center) map.setView(latlng, Math.max(map.getZoom(), 17));
+  drawNearestLine();
   renderList();
 }
 function locate(center, onDone) {
@@ -281,11 +348,11 @@ function directionsUrl(c) {
   return "https://www.google.com/maps/dir/?api=1&destination=" + c.lat + "," + c.lng;
 }
 function renderMarkers() {
-  Object.keys(markers).forEach(function (id) { map.removeLayer(markers[id]); });
+  clusterGroup.clearLayers();
   markers = {};
   customers.forEach(function (c) {
     if (typeof c.lat !== "number" || typeof c.lng !== "number") return;
-    var m = L.marker([c.lat, c.lng], { icon: markerIcon(c) }).addTo(map);
+    var m = L.marker([c.lat, c.lng], { icon: markerIcon(c) });
     m.bindPopup(
       "<b>বিল কোড: " + esc(c.code) + "</b><br>" + esc(c.name) +
       "<br>" + (isDelivered(c)
@@ -294,7 +361,9 @@ function renderMarkers() {
       '<br><a href="' + directionsUrl(c) + '" target="_blank" rel="noopener">🧭 পথ দেখাও</a>'
     );
     markers[c.id] = m;
+    clusterGroup.addLayer(m);
   });
+  drawNearestLine();
 }
 function fitToCustomers() {
   var pts = customers.filter(function (c) { return typeof c.lat === "number"; })
@@ -392,9 +461,13 @@ $("list").addEventListener("click", function (e) {
     return;
   }
   if (e.target.tagName === "A") return;
-  map.setView([c.lat, c.lng], 18);
   window.scrollTo({ top: 0, behavior: "smooth" });
-  if (markers[c.id]) markers[c.id].openPopup();
+  if (markers[c.id] && clusterGroup.zoomToShowLayer) {
+    clusterGroup.zoomToShowLayer(markers[c.id], function () { markers[c.id].openPopup(); });
+  } else {
+    map.setView([c.lat, c.lng], 18);
+    if (markers[c.id]) markers[c.id].openPopup();
+  }
 });
 $("search").addEventListener("input", renderList);
 function setFilter(mode) {
@@ -451,6 +524,54 @@ map.on("click", function (e) {
   toast("✅ ম্যাপ থেকে লোকেশন নেওয়া হয়েছে");
 });
 
+map.on("contextmenu", function (e) {
+  if (pickMode) return;
+  editingId = null;
+  openForm(null, { lat: e.latlng.lat, lng: e.latlng.lng });
+  toast("এই জায়গায় বাড়ি যোগ করুন");
+});
+$("mapSizeBtn").addEventListener("click", function () {
+  var big = document.body.classList.toggle("mapBig");
+  $("mapSizeBtn").textContent = big ? "⛶ ছোট ম্যাপ" : "⛶ বড় ম্যাপ";
+  setTimeout(function () { map.invalidateSize(); }, 60);
+});
+function searchPlace() {
+  var q = $("placeSearch").value.trim();
+  if (!q) { toast("গ্রাম বা এলাকার নাম লিখুন"); return; }
+  $("placeResults").innerHTML = '<div class="mapHint">খোঁজা হচ্ছে…</div>';
+  var url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=bd&q=" +
+    encodeURIComponent(q);
+  fetch(url, { headers: { "Accept-Language": "bn,en" } })
+    .then(function (r) { return r.json(); })
+    .then(function (rows) {
+      if (!rows || !rows.length) {
+        $("placeResults").innerHTML =
+          '<div class="mapHint">এই নামে জায়গা পাওয়া যায়নি। পাশের বড় এলাকা বা উপজেলার নাম লিখে দেখুন।</div>';
+        return;
+      }
+      $("placeResults").innerHTML = rows.map(function (r, i) {
+        return '<button class="placeItem" data-i="' + i + '">📍 ' + esc(r.display_name) + "</button>";
+      }).join("");
+      Array.prototype.forEach.call($("placeResults").children, function (btn) {
+        btn.addEventListener("click", function () {
+          var r = rows[Number(btn.getAttribute("data-i"))];
+          map.setView([Number(r.lat), Number(r.lon)], 16);
+          $("placeResults").innerHTML = "";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          toast("ম্যাপে জায়গাটা দেখানো হয়েছে। বাড়ির জায়গায় লম্বা চাপ দিয়ে যোগ করুন");
+        });
+      });
+    })
+    .catch(function () {
+      $("placeResults").innerHTML =
+        '<div class="mapHint">খোঁজা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।</div>';
+    });
+}
+$("placeBtn").addEventListener("click", searchPlace);
+$("placeSearch").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") searchPlace();
+});
+
 $("formSave").addEventListener("click", function () {
   var code = $("codeInput").value.trim();
   var name = $("nameInput").value.trim();
@@ -479,9 +600,28 @@ $("formSave").addEventListener("click", function () {
 });
 
 /* ===== উপরের বাটন ===== */
+var watchId = null;
 $("myLocBtn").addEventListener("click", function () {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    $("myLocBtn").textContent = "📍 আমার অবস্থান";
+    toast("লাইভ অবস্থান বন্ধ করা হয়েছে");
+    return;
+  }
   toast("আপনার অবস্থান খোঁজা হচ্ছে…");
-  locate(true, function (ll) { if (ll) toast("✅ আপনি এখানে আছেন"); });
+  locate(true, function (ll) {
+    if (!ll) return;
+    toast("✅ আপনি এখানে আছেন। লাইভ অবস্থান চালু থাকবে, বন্ধ করতে আবার চাপুন");
+    $("myLocBtn").textContent = "📍 লাইভ অবস্থান চালু (বন্ধ করতে চাপুন)";
+    if (navigator.geolocation && navigator.geolocation.watchPosition) {
+      watchId = navigator.geolocation.watchPosition(function (pos) {
+        showMyLocation(
+          { lat: pos.coords.latitude, lng: pos.coords.longitude },
+          pos.coords.accuracy, false);
+      }, function () {}, { enableHighAccuracy: true, maximumAge: 5000 });
+    }
+  });
 });
 $("addHereBtn").addEventListener("click", function () {
   toast("GPS দিয়ে লোকেশন নেওয়া হচ্ছে…");
