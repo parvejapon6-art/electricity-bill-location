@@ -99,13 +99,13 @@
 <div class="modalBg" id="settingsBg">
   <div class="modal">
     <h2>⚙️ সেটিংস ও দুই ফোনে Sync</h2>
-    <p class="note">Sync চালু হলে আপনার ফোনে যোগ করা বাড়ি বাবার ফোনেও দেখা যাবে, আবার বাবার ফোনে যোগ করলে আপনার ফোনেও আসবে। দুই ফোনেই <b>একই Firebase Config</b> আর <b>একই ইমেইল-পাসওয়ার্ড</b> দিয়ে লগইন করতে হবে।</p>
+    <p class="note">Sync চালু হলে আপনার ফোনে যোগ করা বাড়ি বাবার ফোনেও দেখা যাবে, আবার বাবার ফোনে যোগ করলে আপনার ফোনেও আসবে। Config অ্যাপের ভেতরেই বসানো আছে — দুই ফোনেই শুধু <b>একই ইমেইল-পাসওয়ার্ড</b> দিয়ে লগইন করতে হবে। প্রথমবার এক ফোনে “নতুন অ্যাকাউন্ট” চাপুন, অন্য ফোনে “লগইন করুন” চাপুন।</p>
 
-    <label for="configInput">১) Firebase Config এখানে পেস্ট করুন</label>
+    <label for="configInput">Firebase Config (আগে থেকেই বসানো আছে, বদলানোর দরকার নেই)</label>
     <textarea id="configInput" placeholder='apiKey: "...", authDomain: "...", projectId: "...", appId: "..." — পুরো Config-টা পেস্ট করলেই হবে'></textarea>
     <button class="wideBtn" id="saveConfigBtn">Config সেভ করুন</button>
 
-    <label for="emailInput">২) ইমেইল</label>
+    <label for="emailInput">ইমেইল</label>
     <input id="emailInput" type="email" placeholder="আপনার ইমেইল" autocomplete="username">
     <label for="passInput">পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label>
     <input id="passInput" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password">
@@ -471,8 +471,8 @@ function setSyncStatus() {
     : (fbApp ? "Sync: লগইন করুন" : "ফোনেই সেভ হচ্ছে");
   $("authInfo").textContent = fbUser
     ? "লগইন করা আছে: " + (fbUser.email || "") + " — এই একই ইমেইল-পাসওয়ার্ড বাবার ফোনেও ব্যবহার করুন।"
-    : (fbApp ? "Config সেভ আছে। এখন ইমেইল-পাসওয়ার্ড দিয়ে লগইন করুন।"
-             : "Config দেওয়া হয়নি, তাই তথ্য শুধু এই ফোনেই সেভ হচ্ছে।");
+    : (fbApp ? "Sync তৈরি আছে। প্রথমবার হলে ইমেইল-পাসওয়ার্ড দিয়ে “নতুন অ্যাকাউন্ট” চাপুন, অন্য ফোনে একই ইমেইল-পাসওয়ার্ড দিয়ে “লগইন করুন” চাপুন।"
+             : "Sync চালু করা যায়নি, তাই তথ্য শুধু এই ফোনেই সেভ হচ্ছে। ইন্টারনেট দেখে অ্যাপটা আবার খুলুন।");
 }
 function initFirebase(cfg) {
   if (typeof firebase === "undefined") { toast("ইন্টারনেট নেই, Sync চালু করা যায়নি"); return false; }
@@ -512,11 +512,20 @@ function initFirebase(cfg) {
     return false;
   }
 }
+/* এই অ্যাপের নিজের Firebase Config — দুই ফোনেই আলাদা করে পেস্ট করতে হবে না।
+   এটি গোপন পাসওয়ার্ড নয়; তথ্যের সুরক্ষা Firestore Rules দিয়ে হয়। */
+var DEFAULT_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAS6pcxyXUYjCz-uewj007kpxjjI3BQojA",
+  authDomain: "electricity-bill-manager-afad0.firebaseapp.com",
+  projectId: "electricity-bill-manager-afad0",
+  storageBucket: "electricity-bill-manager-afad0.firebasestorage.app",
+  messagingSenderId: "898382124754",
+  appId: "1:898382124754:web:6b6cb16050418a2f6c7f0b"
+};
 function loadSavedConfig() {
   try {
     var raw = localStorage.getItem(LS_CONFIG);
-    if (!raw) return;
-    var cfg = JSON.parse(raw);
+    var cfg = raw ? JSON.parse(raw) : DEFAULT_FIREBASE_CONFIG;
     $("configInput").value =
       'apiKey: "' + cfg.apiKey + '",\nauthDomain: "' + cfg.authDomain +
       '",\nprojectId: "' + cfg.projectId + '",\nstorageBucket: "' + (cfg.storageBucket || "") +
@@ -543,7 +552,7 @@ $("saveConfigBtn").addEventListener("click", function () {
 function emailPass() {
   var email = $("emailInput").value.trim();
   var pass = $("passInput").value;
-  if (!fbAuth) { toast("আগে Firebase Config সেভ করুন"); return null; }
+  if (!fbAuth) { toast("Sync এখনো তৈরি হয়নি। ইন্টারনেট চালু করে অ্যাপটা আবার খুলুন"); return null; }
   if (!email || pass.length < 6) { toast("ইমেইল ও কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন"); return null; }
   return { email: email, pass: pass };
 }
