@@ -50,6 +50,16 @@
   .note { color:#526173; font-size:14px; line-height:1.65; }
   .pinLabel { background:#0b57d0; color:#fff; font-weight:800; font-size:12px; padding:3px 7px; border-radius:8px; white-space:nowrap; box-shadow:0 1px 5px rgba(0,0,0,.35); text-align:center; }
   .pinLabel::after { content:""; display:block; width:0; margin:0 auto; border:6px solid transparent; border-top-color:#0b57d0; border-bottom:0; }
+  .pinLabel.done { background:#12805c; }
+  .pinLabel.done::after { border-top-color:#12805c; }
+  .filterRow { display:flex; gap:8px; padding:10px 12px 0; }
+  .filterBtn { flex:1; border:2px solid #c9d6ea; background:#fff; color:#24344a; border-radius:11px; padding:11px 4px; font-size:15px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .filterBtn.active { background:#0b57d0; border-color:#0b57d0; color:#fff; }
+  .statusDone { color:#12805c; font-weight:800; font-size:15px; margin-top:5px; }
+  .statusPending { color:#b26a00; font-weight:800; font-size:15px; margin-top:5px; }
+  .tickBtn { width:100%; border:0; border-radius:11px; padding:13px 6px; font-size:16px; font-weight:800; cursor:pointer; font-family:inherit; margin-top:11px; }
+  .tickBtn.pending { background:#12805c; color:#fff; }
+  .tickBtn.done { background:#e6f4ef; color:#12805c; }
   .leaflet-popup-content { font-family:inherit; font-size:16px; line-height:1.55; }
   #toast { display:none; position:fixed; left:50%; transform:translateX(-50%); bottom:22px; background:#16202e; color:#fff; padding:12px 18px; border-radius:12px; z-index:3000; font-size:15px; max-width:92vw; text-align:center; box-shadow:0 4px 18px rgba(0,0,0,.3); }
 </style>
@@ -73,6 +83,11 @@
 
 <div class="searchWrap">
   <input id="search" type="search" placeholder="🔍 বিল কোড বা নাম লিখে খুঁজুন">
+</div>
+<div class="filterRow">
+  <button class="filterBtn active" id="filterAll">সব বাড়ি</button>
+  <button class="filterBtn" id="filterPending">⏳ বাকি</button>
+  <button class="filterBtn" id="filterDone">✅ দেওয়া হয়েছে</button>
 </div>
 <div id="count"></div>
 <div id="list"></div>
@@ -144,6 +159,7 @@ var markers = {};
 var myLatLng = null;
 var pickMode = false;
 var sortNearest = false;
+var filterMode = "all";
 var editingId = null;
 var pendingLatLng = null;
 var fbApp = null, fbAuth = null, fbDb = null, fbUser = null, unsubscribe = null;
@@ -184,6 +200,23 @@ function fmtDistance(m) {
   if (m < 1000) return "দূরত্ব প্রায় " + Math.round(m) + " মিটার";
   return "দূরত্ব প্রায় " + (m / 1000).toFixed(1) + " কিলোমিটার";
 }
+
+/* ===== এই মাসের বিল দেওয়ার টিক ===== */
+function currentMonthKey() {
+  var d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+function toBnDigits(s) {
+  var bn = "০১২৩৪৫৬৭৮৯";
+  return String(s).replace(/[0-9]/g, function (d) { return bn[Number(d)]; });
+}
+function monthLabel() {
+  var names = ["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন",
+               "জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+  var d = new Date();
+  return names[d.getMonth()] + " " + toBnDigits(d.getFullYear());
+}
+function isDelivered(c) { return c.deliveredMonth === currentMonthKey(); }
 
 /* ===== ফোনে সেভ (Local) ===== */
 function loadLocal() {
@@ -235,10 +268,12 @@ function locate(center, onDone) {
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
 }
 
-function markerIcon(code) {
+function markerIcon(c) {
+  var done = isDelivered(c);
   return L.divIcon({
     className: "",
-    html: '<div class="pinLabel">⚡ ' + esc(code) + "</div>",
+    html: '<div class="pinLabel' + (done ? " done" : "") + '">' +
+      (done ? "✅ " : "⚡ ") + esc(c.code) + "</div>",
     iconSize: null, iconAnchor: [30, 34]
   });
 }
@@ -250,9 +285,12 @@ function renderMarkers() {
   markers = {};
   customers.forEach(function (c) {
     if (typeof c.lat !== "number" || typeof c.lng !== "number") return;
-    var m = L.marker([c.lat, c.lng], { icon: markerIcon(c.code) }).addTo(map);
+    var m = L.marker([c.lat, c.lng], { icon: markerIcon(c) }).addTo(map);
     m.bindPopup(
       "<b>বিল কোড: " + esc(c.code) + "</b><br>" + esc(c.name) +
+      "<br>" + (isDelivered(c)
+        ? "✅ " + monthLabel() + "-এর বিল দেওয়া হয়েছে"
+        : "⏳ " + monthLabel() + "-এর বিল বাকি") +
       '<br><a href="' + directionsUrl(c) + '" target="_blank" rel="noopener">🧭 পথ দেখাও</a>'
     );
     markers[c.id] = m;
@@ -269,6 +307,8 @@ function fitToCustomers() {
 function visibleCustomers() {
   var q = normalizeDigits($("search").value);
   var arr = customers.slice();
+  if (filterMode === "pending") arr = arr.filter(function (c) { return !isDelivered(c); });
+  if (filterMode === "done") arr = arr.filter(function (c) { return isDelivered(c); });
   if (q) {
     arr = arr.filter(function (c) {
       return normalizeDigits(c.code).indexOf(q) !== -1 ||
@@ -288,13 +328,20 @@ function visibleCustomers() {
 }
 function renderList() {
   var arr = visibleCustomers();
-  $("count").textContent = "মোট বাড়ি: " + customers.length + "টি" +
-    (arr.length !== customers.length ? " · খুঁজে পাওয়া গেছে: " + arr.length + "টি" : "");
+  var doneCount = customers.filter(isDelivered).length;
+  $("count").textContent = monthLabel() + " · মোট বাড়ি: " + toBnDigits(customers.length) +
+    "টি · ✅ দেওয়া হয়েছে: " + toBnDigits(doneCount) +
+    "টি · ⏳ বাকি: " + toBnDigits(customers.length - doneCount) + "টি" +
+    (arr.length !== customers.length ? " · দেখানো হচ্ছে: " + toBnDigits(arr.length) + "টি" : "");
   var box = $("list");
   if (!arr.length) {
     box.innerHTML = '<div class="empty">' +
       (customers.length
-        ? "এই কোড বা নামে কোনো বাড়ি পাওয়া যায়নি।"
+        ? (filterMode === "done"
+            ? "এই মাসে এখনো কোনো বাড়িতে বিল দেওয়া হয়নি।"
+            : filterMode === "pending"
+              ? "🎉 এই মাসের সব বাড়িতে বিল দেওয়া হয়ে গেছে!"
+              : "এই কোড বা নামে কোনো বাড়ি পাওয়া যায়নি।")
         : "এখনো কোনো বাড়ি যোগ করা হয়নি।<br>বাড়ির সামনে দাঁড়িয়ে <b>“এই জায়গায় বাড়ি যোগ”</b> চাপুন,<br>অথবা ঘরে বসে <b>“ম্যাপে বেছে বাড়ি যোগ”</b> চাপুন।") +
       "</div>";
     return;
@@ -302,9 +349,14 @@ function renderList() {
   box.innerHTML = arr.map(function (c) {
     var dist = myLatLng
       ? '<div class="dist">📍 ' + fmtDistance(distanceMeters(myLatLng, c)) + "</div>" : "";
+    var done = isDelivered(c);
     return '<div class="card" data-id="' + esc(c.id) + '">' +
       '<div class="code">বিল কোড: ' + esc(c.code) + "</div>" +
       '<div class="name">' + esc(c.name) + "</div>" + dist +
+      '<div class="' + (done ? "statusDone" : "statusPending") + '">' +
+      (done ? "✅ এই মাসের বিল দেওয়া হয়েছে" : "⏳ এই মাসের বিল বাকি") + "</div>" +
+      '<button class="tickBtn ' + (done ? "done" : "pending") + '" data-act="tick">' +
+      (done ? "↩️ টিক তুলে নিন" : "✅ বিল দেওয়া হয়েছে") + "</button>" +
       '<div class="cardBtns">' +
       '<a class="dirBtn" href="' + directionsUrl(c) + '" target="_blank" rel="noopener">🧭 পথ দেখাও</a>' +
       '<button class="editBtn" data-act="edit">✏️ বদলান</button>' +
@@ -321,6 +373,19 @@ $("list").addEventListener("click", function (e) {
   var c = customers.filter(function (x) { return x.id === id; })[0];
   if (!c) return;
   var act = e.target.getAttribute && e.target.getAttribute("data-act");
+  if (act === "tick") {
+    var updated = Object.assign({}, c, { updatedAt: Date.now() });
+    if (isDelivered(c)) {
+      updated.deliveredMonth = null; updated.deliveredAt = null;
+      saveCustomer(updated);
+      toast("টিক তুলে নেওয়া হয়েছে: " + c.code);
+    } else {
+      updated.deliveredMonth = currentMonthKey(); updated.deliveredAt = Date.now();
+      saveCustomer(updated);
+      toast("✅ বিল দেওয়া হয়েছে: " + c.code + " — " + c.name);
+    }
+    return;
+  }
   if (act === "edit") { openForm(c); return; }
   if (act === "del") {
     if (confirm("বিল কোড " + c.code + " (" + c.name + ") মুছে ফেলবেন?")) deleteCustomer(c);
@@ -332,6 +397,16 @@ $("list").addEventListener("click", function (e) {
   if (markers[c.id]) markers[c.id].openPopup();
 });
 $("search").addEventListener("input", renderList);
+function setFilter(mode) {
+  filterMode = mode;
+  $("filterAll").classList.toggle("active", mode === "all");
+  $("filterPending").classList.toggle("active", mode === "pending");
+  $("filterDone").classList.toggle("active", mode === "done");
+  renderList();
+}
+$("filterAll").addEventListener("click", function () { setFilter("all"); });
+$("filterPending").addEventListener("click", function () { setFilter("pending"); });
+$("filterDone").addEventListener("click", function () { setFilter("done"); });
 
 /* ===== যোগ / বদলানোর ফর্ম ===== */
 function updateLocInfo() {
@@ -387,10 +462,14 @@ $("formSave").addEventListener("click", function () {
   })[0];
   if (dup && !confirm("এই বিল কোড (" + code + ") আগেই আছে: " + dup.name +
       "\nতবুও আরেকটি যোগ করবেন?")) return;
+  var prev = editingId
+    ? customers.filter(function (x) { return x.id === editingId; })[0] : null;
   var record = {
     id: editingId || newId(),
     code: code, name: name,
     lat: pendingLatLng.lat, lng: pendingLatLng.lng,
+    deliveredMonth: prev ? (prev.deliveredMonth || null) : null,
+    deliveredAt: prev ? (prev.deliveredAt || null) : null,
     updatedAt: Date.now()
   };
   saveCustomer(record);
