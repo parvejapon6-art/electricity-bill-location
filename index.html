@@ -47,6 +47,10 @@
   #gmapBar button, #gmapBar a { border:0; border-radius:10px; padding:10px 13px; font-size:15px; font-weight:800; cursor:pointer; font-family:inherit; text-decoration:none; background:#e7f0fe; color:#0b57d0; }
   #gmapClose { background:#fdecea !important; color:#b3261e !important; }
   #gmapFrame { flex:1; width:100%; border:0; }
+  .modeRow { display:flex; gap:8px; padding:11px 12px 0; }
+  .modeBtn { flex:1; border:2px solid #c9d6ea; background:#fff; color:#24344a; border-radius:12px; padding:12px 5px; font-size:15px; font-weight:800; cursor:pointer; font-family:inherit; }
+  .modeBtn.active { background:#0b57d0; border-color:#0b57d0; color:#fff; }
+  #gmapInline { position:absolute; inset:0; width:100%; height:100%; border:0; z-index:500; }
   #pickBanner { display:none; background:#b26a00; color:#fff; text-align:center; padding:10px; font-weight:700; font-size:16px; }
   .toolbar { display:grid; grid-template-columns:1fr 1fr; gap:9px; padding:11px 12px 4px; }
   .bigBtn { border:0; border-radius:13px; padding:15px 8px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
@@ -107,8 +111,14 @@
 </header>
 
 <div id="pickBanner">👆 এখন ম্যাপে বাড়ির জায়গায় চাপ দিন</div>
+<div class="modeRow">
+  <button class="modeBtn active" id="modeGoogleBtn">🗺️ Google রাস্তার ম্যাপ</button>
+  <button class="modeBtn" id="modeAppBtn">⚡ বাড়ির চিহ্নের ম্যাপ</button>
+</div>
 <div class="mapWrap">
   <div id="map"></div>
+  <iframe id="gmapInline" title="Google Maps রাস্তার ম্যাপ" loading="lazy"
+    referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
   <div class="mapSearch">
     <input id="placeSearch" type="search" placeholder="🔍 গ্রাম / এলাকা খুঁজুন">
     <button id="placeBtn">যান</button>
@@ -121,7 +131,7 @@
   </div>
   <button id="mapSizeBtn">⛶ বড় ম্যাপ</button>
 </div>
-<div class="mapHint">💡 ম্যাপে বাড়ির জায়গায় লম্বা চাপ দিলেও সরাসরি বাড়ি যোগ করা যাবে। ডানপাশের G বাটনে চাপ দিলে আসল Google Maps খুলবে।</div>
+<div class="mapHint">💡 উপরে হুবহু Google Maps-এর রাস্তার ম্যাপ। বাড়ির চিহ্ন দেখতে বা ম্যাপে চাপ দিয়ে বাড়ি যোগ করতে “বাড়ির চিহ্নের ম্যাপ” বাটনে চাপ দিন।</div>
 
 <div class="toolbar">
   <button class="bigBtn primary" id="myLocBtn">📍 আমার অবস্থান</button>
@@ -438,8 +448,12 @@ function showMyLocation(latlng, accuracy, center) {
     map.flyTo({
       center: [latlng.lng, latlng.lat],
       zoom: Math.max(map.getZoom(), 17),
-      pitch: is3D ? 55 : 0, essential: true
+      pitch: 0, essential: true
     });
+    if (typeof googleMode !== "undefined" && googleMode &&
+        typeof refreshInlineGoogle === "function") {
+      refreshInlineGoogle(latlng.lat, latlng.lng, 17);
+    }
   }
   drawNearestLine();
   renderList();
@@ -625,6 +639,7 @@ $("gpsBtn").addEventListener("click", function () {
   });
 });
 function startPickMode() {
+  if (typeof setMapMode === "function") setMapMode("app");
   pickMode = true;
   $("pickBanner").style.display = "block";
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -674,7 +689,8 @@ function searchPlace() {
       Array.prototype.forEach.call($("placeResults").children, function (btn) {
         btn.addEventListener("click", function () {
           var r = rows[Number(btn.getAttribute("data-i"))];
-          map.flyTo({ center: [Number(r.lon), Number(r.lat)], zoom: 16, pitch: is3D ? 55 : 0 });
+          if (googleMode) refreshInlineGoogle(Number(r.lat), Number(r.lon), 16);
+          else map.flyTo({ center: [Number(r.lon), Number(r.lat)], zoom: 16, pitch: 0 });
           $("placeResults").innerHTML = "";
           window.scrollTo({ top: 0, behavior: "smooth" });
           toast("ম্যাপে জায়গাটা দেখানো হয়েছে। বাড়ির জায়গায় লম্বা চাপ দিয়ে যোগ করুন");
@@ -772,6 +788,7 @@ function drawRoutePanel(c, meters, road) {
   $("routeDone").addEventListener("click", clearRoute);
 }
 function showRoute(c) {
+  setMapMode("app");
   window.scrollTo({ top: 0, behavior: "smooth" });
   function go() {
     var url = "https://router.project-osrm.org/route/v1/driving/" +
@@ -799,6 +816,13 @@ function showRoute(c) {
   });
 }
 $("layerBtn").addEventListener("click", function () {
+  if (googleMode) {
+    gmapState.type = gmapState.type === "m" ? "h" : "m";
+    $("layerBtn").textContent = gmapState.type === "m" ? "🛰️" : "🗺️";
+    refreshInlineGoogle();
+    toast(gmapState.type === "m" ? "Google রাস্তার ম্যাপ" : "Google স্যাটেলাইট ছবি");
+    return;
+  }
   if (currentBase === "street") {
     setBase("satellite");
     $("layerBtn").textContent = "🗺️";
@@ -806,10 +830,17 @@ $("layerBtn").addEventListener("click", function () {
   } else {
     setBase("street");
     $("layerBtn").textContent = "🛰️";
-    toast("3D রাস্তার ম্যাপ");
+    toast("রাস্তার ম্যাপ");
   }
 });
 $("targetBtn").addEventListener("click", function () {
+  if (googleMode) {
+    if (myLatLng) refreshInlineGoogle(myLatLng.lat, myLatLng.lng, 18);
+    else locate(false, function (ll) {
+      if (ll) { refreshInlineGoogle(ll.lat, ll.lng, 18); toast("✅ আপনি এখানে আছেন"); }
+    });
+    return;
+  }
   if (myLatLng) {
     map.flyTo({
       center: [myLatLng.lng, myLatLng.lat], zoom: 19,
@@ -818,12 +849,38 @@ $("targetBtn").addEventListener("click", function () {
   } else locate(true, function (ll) { if (ll) toast("✅ আপনি এখানে আছেন"); });
 });
 
-/* ===== আসল Google Maps (দেখার জন্য) ===== */
+/* ===== আসল Google Maps রাস্তার ম্যাপ (প্রথমে এটাই দেখা যাবে) ===== */
 var gmapState = { lat: 23.685, lng: 90.3563, zoom: 8, type: "m", label: "Google Maps" };
+var googleMode = true;
 function gmapUrl() {
   return "https://maps.google.com/maps?q=" + gmapState.lat + "," + gmapState.lng +
     "&z=" + gmapState.zoom + "&t=" + gmapState.type + "&output=embed";
 }
+function refreshInlineGoogle(lat, lng, zoom) {
+  if (typeof lat === "number") { gmapState.lat = lat; gmapState.lng = lng; }
+  if (zoom) gmapState.zoom = zoom;
+  $("gmapInline").src = gmapUrl();
+}
+function setMapMode(mode) {
+  googleMode = mode === "google";
+  $("gmapInline").style.display = googleMode ? "block" : "none";
+  $("modeGoogleBtn").classList.toggle("active", googleMode);
+  $("modeAppBtn").classList.toggle("active", !googleMode);
+  if (googleMode) {
+    if (!$("gmapInline").src) refreshInlineGoogle();
+  } else {
+    setTimeout(function () { map.resize(); }, 60);
+  }
+}
+$("modeGoogleBtn").addEventListener("click", function () {
+  setMapMode("google");
+  toast("Google Maps-এর রাস্তার ম্যাপ");
+});
+$("modeAppBtn").addEventListener("click", function () {
+  setMapMode("app");
+  toast("বাড়ির চিহ্নের ম্যাপ — লম্বা চাপে বাড়ি যোগ করা যাবে");
+});
+refreshInlineGoogle();
 function openGoogleMap(lat, lng, zoom, label) {
   gmapState.lat = lat; gmapState.lng = lng;
   gmapState.zoom = zoom || 18;
