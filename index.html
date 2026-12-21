@@ -301,6 +301,7 @@ var map = new maplibregl.Map({
   style: STREET_STYLE,
   center: [90.3563, 23.685],
   zoom: 7,
+  maxZoom: 22,
   pitch: 0,
   maxPitch: 70,
   attributionControl: { compact: true }
@@ -483,7 +484,7 @@ function renderMarkers() {
 }
 function flyToHouse(c) {
   map.flyTo({
-    center: [c.lng, c.lat], zoom: 18,
+    center: [c.lng, c.lat], zoom: 19,
     pitch: is3D ? 60 : 0, essential: true
   });
 }
@@ -823,7 +824,7 @@ $("pitchBtn").addEventListener("click", function () {
 $("targetBtn").addEventListener("click", function () {
   if (myLatLng) {
     map.flyTo({
-      center: [myLatLng.lng, myLatLng.lat], zoom: 18,
+      center: [myLatLng.lng, myLatLng.lat], zoom: 19,
       pitch: is3D ? 60 : 0, essential: true
     });
   } else locate(true, function (ll) { if (ll) toast("✅ আপনি এখানে আছেন"); });
