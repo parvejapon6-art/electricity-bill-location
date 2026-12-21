@@ -41,6 +41,12 @@
   .sheetBtns { display:flex; gap:8px; margin-top:13px; }
   .sheetBtns button, .sheetBtns a { flex:1; text-align:center; text-decoration:none; border:0; border-radius:11px; padding:13px 5px; font-size:15px; font-weight:800; cursor:pointer; font-family:inherit; }
   .routeInfo { font-size:16px; line-height:1.65; margin-top:6px; }
+  #gmapBg { display:none; position:fixed; inset:0; z-index:2500; background:#fff; flex-direction:column; }
+  #gmapBar { display:flex; align-items:center; gap:9px; padding:11px 12px; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+  #gmapTitle { flex:1; font-weight:800; font-size:16px; min-width:0; }
+  #gmapBar button, #gmapBar a { border:0; border-radius:10px; padding:10px 13px; font-size:15px; font-weight:800; cursor:pointer; font-family:inherit; text-decoration:none; background:#e7f0fe; color:#0b57d0; }
+  #gmapClose { background:#fdecea !important; color:#b3261e !important; }
+  #gmapFrame { flex:1; width:100%; border:0; }
   #pickBanner { display:none; background:#b26a00; color:#fff; text-align:center; padding:10px; font-weight:700; font-size:16px; }
   .toolbar { display:grid; grid-template-columns:1fr 1fr; gap:9px; padding:11px 12px 4px; }
   .bigBtn { border:0; border-radius:13px; padding:15px 8px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
@@ -109,13 +115,13 @@
   </div>
   <div id="placeResults"></div>
   <div class="mapCtrls">
-    <button class="roundBtn active3d" id="pitchBtn" title="3D / 2D">3D</button>
+    <button class="roundBtn" id="gmapBtn" title="Google Maps" style="font-weight:900;color:#1a73e8;font-size:19px">G</button>
     <button class="roundBtn" id="layerBtn" title="স্যাটেলাইট / রাস্তার ম্যাপ">🛰️</button>
     <button class="roundBtn" id="targetBtn" title="আমার অবস্থানে যান">🎯</button>
   </div>
   <button id="mapSizeBtn">⛶ বড় ম্যাপ</button>
 </div>
-<div class="mapHint">💡 ম্যাপে বাড়ির জায়গায় লম্বা চাপ দিলেও সরাসরি বাড়ি যোগ করা যাবে। দুই আঙুলে ম্যাপ ঘোরানো ও কাত করে 3D দেখা যায়।</div>
+<div class="mapHint">💡 ম্যাপে বাড়ির জায়গায় লম্বা চাপ দিলেও সরাসরি বাড়ি যোগ করা যাবে। ডানপাশের G বাটনে চাপ দিলে আসল Google Maps খুলবে।</div>
 
 <div class="toolbar">
   <button class="bigBtn primary" id="myLocBtn">📍 আমার অবস্থান</button>
@@ -186,6 +192,16 @@
   </div>
 </div>
 
+<div id="gmapBg">
+  <div id="gmapBar">
+    <div id="gmapTitle">Google Maps</div>
+    <button id="gmapTypeBtn">🛰️ স্যাটেলাইট</button>
+    <a id="gmapOpenLink" href="https://www.google.com/maps" target="_blank" rel="noopener">অ্যাপে খুলুন</a>
+    <button id="gmapClose">✕ বন্ধ</button>
+  </div>
+  <iframe id="gmapFrame" title="Google Maps" loading="lazy"
+    referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+</div>
 <div id="houseSheet"></div>
 <div id="routePanel"></div>
 <div id="toast"></div>
@@ -308,7 +324,7 @@ var map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-left");
 map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
-var mapReady = false, currentBase = "street", is3D = true;
+var mapReady = false, currentBase = "street", is3D = false;
 var routeCoords = [], nearestCoords = [], accuracyCoords = [];
 
 function lineData(coords) {
@@ -322,26 +338,6 @@ function setLineData(id, coords) {
   map.getSource(id).setData(lineData(coords));
 }
 function addMapOverlays() {
-  if (currentBase === "street" && map.getSource("openmaptiles") &&
-      !map.getLayer("3d-buildings")) {
-    var labelLayer = null;
-    map.getStyle().layers.forEach(function (l) {
-      if (!labelLayer && l.type === "symbol") labelLayer = l.id;
-    });
-    map.addLayer({
-      id: "3d-buildings",
-      source: "openmaptiles",
-      "source-layer": "building",
-      type: "fill-extrusion",
-      minzoom: 14,
-      paint: {
-        "fill-extrusion-color": "#b8c4d4",
-        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
-        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-        "fill-extrusion-opacity": 0.85
-      }
-    }, labelLayer || undefined);
-  }
   [["nearest-line", "#12805c", 4, [2, 2]],
    ["route-line", "#1a73e8", 6, null]].forEach(function (cfg) {
     if (!map.getSource(cfg[0])) {
@@ -716,6 +712,7 @@ function showHouseSheet(c) {
     (done ? "✅ এই মাসের বিল দেওয়া হয়েছে" : "⏳ এই মাসের বিল বাকি") + "</div>" +
     '<div class="sheetBtns">' +
     '<button class="primary" id="sheetRoute" style="color:#fff">🧭 পথ দেখাও</button>' +
+    '<button class="editBtn" id="sheetGoogle">G Google Maps</button>' +
     '<button class="' + (done ? "editBtn" : "green") + '" id="sheetTick" style="' +
       (done ? "" : "color:#fff") + '">' + (done ? "↩️ টিক তুলুন" : "✅ বিল দেওয়া হয়েছে") + "</button>" +
     "</div>";
@@ -725,6 +722,9 @@ function showHouseSheet(c) {
     $("houseSheet").style.display = "none"; sheetHouseId = null;
   });
   $("sheetRoute").addEventListener("click", function () { showRoute(c); });
+  $("sheetGoogle").addEventListener("click", function () {
+    openGoogleMap(c.lat, c.lng, 19, "Google Maps — বিল কোড: " + c.code);
+  });
   $("sheetTick").addEventListener("click", function () {
     var fresh = customers.filter(function (x) { return x.id === c.id; })[0] || c;
     var updated = Object.assign({}, fresh, { updatedAt: Date.now() });
@@ -809,18 +809,6 @@ $("layerBtn").addEventListener("click", function () {
     toast("3D রাস্তার ম্যাপ");
   }
 });
-$("pitchBtn").addEventListener("click", function () {
-  is3D = !is3D;
-  $("pitchBtn").textContent = is3D ? "3D" : "2D";
-  $("pitchBtn").classList.toggle("active3d", is3D);
-  map.easeTo({
-    pitch: is3D ? 60 : 0,
-    bearing: is3D ? map.getBearing() : 0,
-    zoom: is3D ? Math.max(map.getZoom(), 16) : map.getZoom(),
-    duration: 900
-  });
-  toast(is3D ? "3D চালু — দুই আঙুলে ঘোরান ও কাত করুন" : "2D ম্যাপ");
-});
 $("targetBtn").addEventListener("click", function () {
   if (myLatLng) {
     map.flyTo({
@@ -828,6 +816,39 @@ $("targetBtn").addEventListener("click", function () {
       pitch: is3D ? 60 : 0, essential: true
     });
   } else locate(true, function (ll) { if (ll) toast("✅ আপনি এখানে আছেন"); });
+});
+
+/* ===== আসল Google Maps (দেখার জন্য) ===== */
+var gmapState = { lat: 23.685, lng: 90.3563, zoom: 8, type: "h", label: "Google Maps" };
+function gmapUrl() {
+  return "https://maps.google.com/maps?q=" + gmapState.lat + "," + gmapState.lng +
+    "&z=" + gmapState.zoom + "&t=" + gmapState.type + "&output=embed";
+}
+function openGoogleMap(lat, lng, zoom, label) {
+  gmapState.lat = lat; gmapState.lng = lng;
+  gmapState.zoom = zoom || 18;
+  gmapState.label = label || "Google Maps";
+  $("gmapTitle").textContent = gmapState.label;
+  $("gmapFrame").src = gmapUrl();
+  $("gmapOpenLink").href = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng;
+  $("gmapBg").style.display = "flex";
+}
+$("gmapBtn").addEventListener("click", function () {
+  if (myLatLng) {
+    openGoogleMap(myLatLng.lat, myLatLng.lng, 18, "Google Maps — আমার অবস্থান");
+  } else {
+    var c = map.getCenter();
+    openGoogleMap(c.lat, c.lng, Math.round(map.getZoom()), "Google Maps");
+  }
+});
+$("gmapClose").addEventListener("click", function () {
+  $("gmapBg").style.display = "none";
+  $("gmapFrame").src = "about:blank";
+});
+$("gmapTypeBtn").addEventListener("click", function () {
+  gmapState.type = gmapState.type === "h" ? "m" : "h";
+  $("gmapTypeBtn").textContent = gmapState.type === "h" ? "🗺️ রাস্তার ম্যাপ" : "🛰️ স্যাটেলাইট";
+  $("gmapFrame").src = gmapUrl();
 });
 
 $("formSave").addEventListener("click", function () {
