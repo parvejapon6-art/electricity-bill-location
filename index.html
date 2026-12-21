@@ -348,6 +348,25 @@ function setLineData(id, coords) {
   map.getSource(id).setData(lineData(coords));
 }
 function addMapOverlays() {
+  if (currentBase === "street" && map.getSource("openmaptiles") &&
+      !map.getLayer("house-footprints")) {
+    var firstLabel = null;
+    map.getStyle().layers.forEach(function (l) {
+      if (!firstLabel && l.type === "symbol") firstLabel = l.id;
+    });
+    map.addLayer({
+      id: "house-footprints",
+      source: "openmaptiles",
+      "source-layer": "building",
+      type: "fill",
+      minzoom: 14,
+      paint: {
+        "fill-color": "#e8dcc8",
+        "fill-outline-color": "#b09a72",
+        "fill-opacity": 0.95
+      }
+    }, firstLabel || undefined);
+  }
   [["nearest-line", "#12805c", 4, [2, 2]],
    ["route-line", "#1a73e8", 6, null]].forEach(function (cfg) {
     if (!map.getSource(cfg[0])) {
