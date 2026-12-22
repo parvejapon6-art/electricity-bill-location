@@ -126,12 +126,12 @@
   <div id="placeResults"></div>
   <div class="mapCtrls">
     <button class="roundBtn" id="gmapBtn" title="Google Maps" style="font-weight:900;color:#1a73e8;font-size:19px">G</button>
-    <button class="roundBtn" id="layerBtn" title="স্যাটেলাইট / রাস্তার ম্যাপ">🛰️</button>
+    <button class="roundBtn" id="layerBtn" title="রাস্তার ম্যাপ / স্যাটেলাইট">🗺️</button>
     <button class="roundBtn" id="targetBtn" title="আমার অবস্থানে যান">🎯</button>
   </div>
   <button id="mapSizeBtn">⛶ বড় ম্যাপ</button>
 </div>
-<div class="mapHint">💡 এই ম্যাপেই সব কাজ: বাড়ির চিহ্ন, লম্বা চাপে বাড়ি যোগ, পথ আর বিলের টিক। হুবহু Google রাস্তার ম্যাপ দেখতে উপরের Google বাটনে চাপ দিন।</div>
+<div class="mapHint">💡 স্যাটেলাইট ছবিতে আসল বাড়ির ছাদ আর রাস্তা একসঙ্গে দেখা যাবে, সব কাজ এই ম্যাপেই হবে। রাস্তার ম্যাপ চাইলে ডানপাশের 🗺️ বাটনে চাপ দিন।</div>
 
 <div class="toolbar">
   <button class="bigBtn primary" id="myLocBtn">📍 আমার অবস্থান</button>
@@ -315,16 +315,22 @@ var SAT_STYLE = {
       type: "raster",
       tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],
       tileSize: 256, maxzoom: 19, attribution: "Esri"
+    },
+    roads: {
+      type: "raster",
+      tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"],
+      tileSize: 256, maxzoom: 19, attribution: "Esri"
     }
   },
   layers: [
     { id: "sat", type: "raster", source: "esri" },
+    { id: "sat-roads", type: "raster", source: "roads" },
     { id: "sat-labels", type: "raster", source: "labels" }
   ]
 };
 var map = new maplibregl.Map({
   container: "map",
-  style: STREET_STYLE,
+  style: SAT_STYLE,
   center: [90.3563, 23.685],
   zoom: 7,
   maxZoom: 22,
@@ -334,7 +340,7 @@ var map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-left");
 map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
-var mapReady = false, currentBase = "street", is3D = false;
+var mapReady = false, currentBase = "satellite", is3D = false;
 var routeCoords = [], nearestCoords = [], accuracyCoords = [];
 
 function lineData(coords) {
