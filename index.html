@@ -126,6 +126,7 @@
   <div id="placeResults"></div>
   <div class="mapCtrls">
     <button class="roundBtn" id="gmapBtn" title="Google Maps" style="font-weight:900;color:#1a73e8;font-size:19px">G</button>
+    <button class="roundBtn" id="svBtn" title="স্ট্রিট ভিউ">🚶</button>
     <button class="roundBtn" id="layerBtn" title="রাস্তার ম্যাপ / স্যাটেলাইট">🗺️</button>
     <button class="roundBtn" id="targetBtn" title="আমার অবস্থানে যান">🎯</button>
   </div>
@@ -754,6 +755,7 @@ function showHouseSheet(c) {
     '<div class="sheetBtns">' +
     '<button class="primary" id="sheetRoute" style="color:#fff">🧭 পথ দেখাও</button>' +
     '<button class="editBtn" id="sheetGoogle">G Google Maps</button>' +
+    '<button class="editBtn" id="sheetStreet">🚶 স্ট্রিট ভিউ</button>' +
     '<button class="' + (done ? "editBtn" : "green") + '" id="sheetTick" style="' +
       (done ? "" : "color:#fff") + '">' + (done ? "↩️ টিক তুলুন" : "✅ বিল দেওয়া হয়েছে") + "</button>" +
     "</div>";
@@ -765,6 +767,9 @@ function showHouseSheet(c) {
   $("sheetRoute").addEventListener("click", function () { showRoute(c); });
   $("sheetGoogle").addEventListener("click", function () {
     openGoogleMap(c.lat, c.lng, 19, "Google Maps — বিল কোড: " + c.code);
+  });
+  $("sheetStreet").addEventListener("click", function () {
+    openStreetView(c.lat, c.lng, "🚶 স্ট্রিট ভিউ — বিল কোড: " + c.code);
   });
   $("sheetTick").addEventListener("click", function () {
     var fresh = customers.filter(function (x) { return x.id === c.id; })[0] || c;
@@ -911,10 +916,29 @@ function openGoogleMap(lat, lng, zoom, label) {
   gmapState.zoom = zoom || 18;
   gmapState.label = label || "Google Maps";
   $("gmapTitle").textContent = gmapState.label;
+  $("gmapTypeBtn").style.display = "";
   $("gmapFrame").src = gmapUrl();
   $("gmapOpenLink").href = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng;
   $("gmapBg").style.display = "flex";
 }
+function openStreetView(lat, lng, label) {
+  $("gmapTitle").textContent = label || "স্ট্রিট ভিউ";
+  $("gmapTypeBtn").style.display = "none";
+  $("gmapFrame").src = "https://maps.google.com/maps?q=&layer=c&cbll=" + lat + "," + lng +
+    "&cbp=11,0,0,0,0&output=embed";
+  $("gmapOpenLink").href =
+    "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + lat + "," + lng;
+  $("gmapBg").style.display = "flex";
+  toast("স্ট্রিট ভিউ খুলছে। ছবি না এলে ওই রাস্তায় Google-এর ছবি তোলা নেই");
+}
+$("svBtn").addEventListener("click", function () {
+  if (myLatLng) {
+    openStreetView(myLatLng.lat, myLatLng.lng, "🚶 স্ট্রিট ভিউ — আমার অবস্থান");
+  } else {
+    var c = map.getCenter();
+    openStreetView(c.lat, c.lng, "🚶 স্ট্রিট ভিউ");
+  }
+});
 $("gmapBtn").addEventListener("click", function () {
   if (myLatLng) {
     openGoogleMap(myLatLng.lat, myLatLng.lng, 18, "Google Maps — আমার অবস্থান");
