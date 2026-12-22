@@ -332,8 +332,8 @@ var SAT_STYLE = {
 var map = new maplibregl.Map({
   container: "map",
   style: SAT_STYLE,
-  center: [90.3563, 23.685],
-  zoom: 7,
+  center: [89.5403, 22.8456],
+  zoom: 12,
   maxZoom: 22,
   pitch: 0,
   maxPitch: 70,
@@ -880,7 +880,7 @@ $("targetBtn").addEventListener("click", function () {
 });
 
 /* ===== আসল Google Maps রাস্তার ম্যাপ (প্রথমে এটাই দেখা যাবে) ===== */
-var gmapState = { lat: 23.685, lng: 90.3563, zoom: 8, type: "m", label: "Google Maps" };
+var gmapState = { lat: 22.8456, lng: 89.5403, zoom: 12, type: "m", label: "Google Maps — খুলনা" };
 var googleMode = false;
 function gmapUrl() {
   return "https://maps.google.com/maps?q=" + gmapState.lat + "," + gmapState.lng +
