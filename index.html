@@ -922,14 +922,10 @@ function openGoogleMap(lat, lng, zoom, label) {
   $("gmapBg").style.display = "flex";
 }
 function openStreetView(lat, lng, label) {
-  $("gmapTitle").textContent = label || "স্ট্রিট ভিউ";
-  $("gmapTypeBtn").style.display = "none";
-  $("gmapFrame").src = "https://maps.google.com/maps?q=&layer=c&cbll=" + lat + "," + lng +
-    "&cbp=11,0,0,0,0&output=embed";
-  $("gmapOpenLink").href =
-    "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + lat + "," + lng;
-  $("gmapBg").style.display = "flex";
-  toast("স্ট্রিট ভিউ খুলছে। ছবি না এলে ওই রাস্তায় Google-এর ছবি তোলা নেই");
+  toast("Google স্ট্রিট ভিউ খুলছে। ছবি না এলে ওই রাস্তায় Google-এর ছবি তোলা নেই");
+  window.open(
+    "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + lat + "," + lng,
+    "_blank", "noopener");
 }
 $("svBtn").addEventListener("click", function () {
   if (myLatLng) {
