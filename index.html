@@ -87,6 +87,7 @@
   .tickBtn.pending { background:#12805c; color:#fff; }
   .tickBtn.done { background:#e6f4ef; color:#12805c; }
   .maplibregl-popup-content { font-family:inherit; font-size:16px; line-height:1.55; }
+  .maplibregl-canvas { filter: contrast(1.07) saturate(1.12) brightness(1.02); }
   body.mapFar .pinLabel { font-size:0; padding:8px; border-radius:50%; }
   body.mapFar .pinLabel::after { display:none; }
   .roundBtn.active3d { background:#0b57d0; color:#fff; font-weight:800; font-size:16px; }
@@ -296,9 +297,12 @@ var SAT_STYLE = {
     }
   },
   layers: [
-    { id: "sat", type: "raster", source: "esri" },
-    { id: "sat-roads", type: "raster", source: "roads" },
-    { id: "sat-labels", type: "raster", source: "labels" }
+    { id: "sat", type: "raster", source: "esri",
+      paint: { "raster-opacity": 1, "raster-resampling": "linear", "raster-fade-duration": 0 } },
+    { id: "sat-roads", type: "raster", source: "roads",
+      paint: { "raster-opacity": 0.9, "raster-fade-duration": 0 } },
+    { id: "sat-labels", type: "raster", source: "labels",
+      paint: { "raster-opacity": 1, "raster-fade-duration": 0 } }
   ]
 };
 var map = new maplibregl.Map({
@@ -309,6 +313,7 @@ var map = new maplibregl.Map({
   maxZoom: 22,
   pitch: 0,
   maxPitch: 70,
+  fadeDuration: 0,
   attributionControl: { compact: true }
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-left");
