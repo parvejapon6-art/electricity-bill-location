@@ -311,7 +311,9 @@ var map = new maplibregl.Map({
   style: SAT_STYLE,
   center: [89.5403, 22.8456],
   zoom: 12,
+  minZoom: 10,
   maxZoom: 22,
+  maxBounds: [[88.95, 22.15], [89.95, 23.25]],
   pitch: 0,
   maxPitch: 70,
   fadeDuration: 0,
@@ -674,7 +676,8 @@ function searchPlace() {
   var q = $("placeSearch").value.trim();
   if (!q) { toast("গ্রাম বা এলাকার নাম লিখুন"); return; }
   $("placeResults").innerHTML = '<div class="mapHint">খোঁজা হচ্ছে…</div>';
-  var url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=bd&q=" +
+  var url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=bd" +
+    "&viewbox=88.95,23.25,89.95,22.15&bounded=1&q=" +
     encodeURIComponent(q);
   fetch(url, { headers: { "Accept-Language": "bn,en" } })
     .then(function (r) { return r.json(); })
