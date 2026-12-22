@@ -110,6 +110,7 @@
   </div>
   <div id="placeResults"></div>
   <div class="mapCtrls">
+    <button class="roundBtn" id="svBtn" title="স্ট্রিট ভিউ (শুধু খুলনা)">🚶</button>
     <button class="roundBtn" id="layerBtn" title="রাস্তার ম্যাপ / স্যাটেলাইট">🗺️</button>
     <button class="roundBtn" id="targetBtn" title="আমার অবস্থানে যান">🎯</button>
   </div>
@@ -727,6 +728,7 @@ function showHouseSheet(c) {
     (done ? "✅ এই মাসের বিল দেওয়া হয়েছে" : "⏳ এই মাসের বিল বাকি") + "</div>" +
     '<div class="sheetBtns">' +
     '<button class="primary" id="sheetRoute" style="color:#fff">🧭 পথ দেখাও</button>' +
+    '<button class="editBtn" id="sheetStreet">🚶 স্ট্রিট ভিউ</button>' +
     '<button class="' + (done ? "editBtn" : "green") + '" id="sheetTick" style="' +
       (done ? "" : "color:#fff") + '">' + (done ? "↩️ টিক তুলুন" : "✅ বিল দেওয়া হয়েছে") + "</button>" +
     "</div>";
@@ -736,6 +738,9 @@ function showHouseSheet(c) {
     $("houseSheet").style.display = "none"; sheetHouseId = null;
   });
   $("sheetRoute").addEventListener("click", function () { showRoute(c); });
+  $("sheetStreet").addEventListener("click", function () {
+    openStreetView(c.lat, c.lng);
+  });
   $("sheetTick").addEventListener("click", function () {
     var fresh = customers.filter(function (x) { return x.id === c.id; })[0] || c;
     var updated = Object.assign({}, fresh, { updatedAt: Date.now() });
@@ -827,6 +832,30 @@ $("targetBtn").addEventListener("click", function () {
       pitch: is3D ? 60 : 0, essential: true
     });
   } else locate(true, function (ll) { if (ll) toast("✅ আপনি এখানে আছেন"); });
+});
+
+/* ===== স্ট্রিট ভিউ (শুধু খুলনা) ===== */
+function inKhulna(lat, lng) {
+  return lat >= 22.15 && lat <= 23.25 && lng >= 88.95 && lng <= 89.95;
+}
+function openStreetView(lat, lng) {
+  if (!inKhulna(lat, lng)) {
+    lat = 22.8456; lng = 89.5403;
+    toast("স্ট্রিট ভিউ শুধু খুলনার জন্য, খুলনা শহরের ছবি খুলছে");
+  } else {
+    toast("স্ট্রিট ভিউ খুলছে। ছবি না এলে ওই রাস্তায় ছবি তোলা নেই");
+  }
+  window.open(
+    "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + lat + "," + lng,
+    "_blank", "noopener");
+}
+$("svBtn").addEventListener("click", function () {
+  if (myLatLng && inKhulna(myLatLng.lat, myLatLng.lng)) {
+    openStreetView(myLatLng.lat, myLatLng.lng);
+  } else {
+    var c = map.getCenter();
+    openStreetView(c.lat, c.lng);
+  }
 });
 
 $("formSave").addEventListener("click", function () {
